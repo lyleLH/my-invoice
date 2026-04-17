@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Invoice Generator 发票生成器</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", "Helvetica", sans-serif;
+    background: #f0f2f5;
+    color: #222;
+    line-height: 1.5;
+    padding: 20px;
+  }
+  .container {
+    max-width: 1100px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+  }
+  @media (max-width: 900px) {
+    .container { grid-template-columns: 1fr; }
+  }
+  .panel {
+    background: white;
+    border-radius: 10px;
+    padding: 24px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+  }
+  .panel h2 {
+    font-size: 18px;
+    color: #1f4e79;
+    margin-bottom: 16px;
+    padding-bottom: 10px;
+    border-bottom: 2px solid #1f4e79;
+  }
+  .section { margin-bottom: 20px; }
+  .section-title {
+    font-size: 12px;
+    color: #1f4e79;
+    font-weight: 700;
+    margin-bottom: 8px;
+    letter-spacing: 1px;
+  }
+  label {
+    display: block;
+    font-size: 12px;
+    color: #555;
+    margin-bottom: 4px;
+    margin-top: 8px;
+  }
+  input, textarea, select {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid #d0d5dd;
+    border-radius: 6px;
+    font-size: 13px;
+    font-family: inherit;
+  }
+  input:focus, textarea:focus {
+    outline: none;
+    border-color: #1f4e79;
+    box-shadow: 0 0 0 2px rgba(31,78,121,0.1);
+  }
+  textarea { resize: vertical; min-height: 60px; }
+  .row { display: flex; gap: 10px; }
+  .row > div { flex: 1; }
+
+  .line-items { margin-top: 10px; }
+  .line-item {
+    display: grid;
+    grid-template-columns: 2fr 70px 90px 90px 30px;
+    gap: 6px;
+    margin-bottom: 6px;
+    align-items: center;
+  }
+  .line-item input { font-size: 12px; padding: 6px 8px; }
+  .line-item .del {
+    background: #fee;
+    border: 1px solid #fcc;
+    color: #c33;
+    border-radius: 4px;
+    cursor: pointer;
+    padding: 6px;
+    font-size: 14px;
+    line-height: 1;
+  }
+  .line-item .del:hover { background: #fcc; }
+  .line-item-header {
+    display: grid;
+    grid-template-columns: 2fr 70px 90px 90px 30px;
+    gap: 6px;
+    font-size: 11px;
+    color: #888;
+    margin-bottom: 4px;
+    padding: 0 2px;
+  }
+  .btn-add {
+    background: #e8f0f8;
+    border: 1px dashed #1f4e79;
+    color: #1f4e79;
+    padding: 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    width: 100%;
+    font-size: 12px;
+    margin-top: 6px;
+  }
+  .btn-add:hover { background: #d9e6f2; }
+
+  .actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid #e4e7ec;
+  }
+  .btn {
+    flex: 1;
+    padding: 11px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    border: none;
+  }
+  .btn-primary { background: #1f4e79; color: white; }
+  .btn-primary:hover { background: #163a5c; }
+  .btn-secondary { background: #f0f2f5; color: #555; border: 1px solid #d0d5dd; }
+  .btn-secondary:hover { background: #e4e7ec; }
+
+  /* Preview styles (mirrors PDF layout) */
+  #preview {
+    background: white;
+    font-size: 10.5pt;
+    color: #222;
+    line-height: 1.45;
+  }
+  .inv-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    border-bottom: 3px solid #1f4e79;
+    padding-bottom: 14px;
+    margin-bottom: 20px;
+  }
+  .inv-header h1 {
+    font-size: 28pt;
+    color: #1f4e79;
+    letter-spacing: 2px;
+    margin: 0;
+  }
+  .inv-header .sub { font-size: 10pt; color: #666; }
+  .inv-meta { text-align: right; font-size: 9.5pt; }
+  .inv-meta .mrow { margin-bottom: 3px; }
+  .inv-meta .mlabel { color: #666; display: inline-block; min-width: 100px; text-align: left; }
+  .inv-meta .mval { color: #000; font-weight: 600; }
+
+  .inv-parties {
+    display: flex;
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+  .inv-party {
+    flex: 1;
+    background: #f6f8fb;
+    padding: 10px 12px;
+    border-left: 3px solid #1f4e79;
+  }
+  .inv-party .ptitle {
+    font-size: 9pt;
+    color: #1f4e79;
+    font-weight: 700;
+    margin-bottom: 5px;
+    letter-spacing: 1px;
+  }
+  .inv-party .pname { font-weight: 700; font-size: 10.5pt; margin-bottom: 3px; }
+  .inv-party .pline { font-size: 9pt; color: #444; white-space: pre-wrap; }
+
+  table.inv-items {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 16px;
+  }
+  table.inv-items thead th {
+    background: #1f4e79;
+    color: white;
+    text-align: left;
+    padding: 8px 9px;
+    font-size: 9pt;
+    font-weight: 600;
+  }
+  table.inv-items thead th .cn {
+    display: block;
+    font-size: 8pt;
+    font-weight: 400;
+    opacity: 0.85;
+  }
+  table.inv-items tbody td {
+    padding: 8px 9px;
+    border-bottom: 1px solid #e4e7ec;
+    font-size: 9.5pt;
+    vertical-align: top;
+  }
+  table.inv-items .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+  .inv-totals {
+    width: 45%;
+    margin-left: auto;
+    margin-bottom: 18px;
+  }
+  .inv-totals .trow {
+    display: flex;
+    justify-content: space-between;
+    padding: 5px 9px;
+    font-size: 9.5pt;
+  }
+  .inv-totals .trow.subtotal { border-top: 1px solid #d0d5dd; }
+  .inv-totals .trow.total {
+    background: #1f4e79;
+    color: white;
+    font-size: 11pt;
+    font-weight: 700;
+    margin-top: 3px;
+  }
+  .inv-totals .tcn { color: #888; font-size: 8pt; margin-left: 3px; }
+  .inv-totals .trow.total .tcn { color: #cfd8e3; }
+
+  .inv-payment, .inv-notes {
+    background: #f6f8fb;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    border-left: 3px solid #1f4e79;
+    font-size: 9pt;
+  }
+  .inv-payment .ptitle, .inv-notes .ptitle {
+    font-weight: 700;
+    color: #1f4e79;
+    margin-bottom: 5px;
+    font-size: 9.5pt;
+  }
+  .inv-payment .prow { margin-bottom: 2px; }
+  .inv-payment .plab { color: #666; display: inline-block; min-width: 140px; }
+
+  .inv-footer {
+    text-align: center;
+    color: #888;
+    font-size: 8.5pt;
+    margin-top: 14px;
+    padding-top: 10px;
+    border-top: 1px dashed #ccc;
+  }
+  .hint {
+    font-size: 11px;
+    color: #888;
+    margin-top: 4px;
+    font-style: italic;
+  }
+  .saved-indicator {
+    font-size: 11px;
+    color: #28a745;
+    margin-left: 8px;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+
+  <!-- LEFT: Form -->
+  <div class="panel">
+    <h2>📝 填写信息 Fill Information <span id="savedIndicator" class="saved-indicator"></span></h2>
+
+    <div class="section">
+      <div class="section-title">YOUR INFO / 你的信息</div>
+      <label>姓名 Your Name</label>
+      <input id="fromName" type="text" placeholder="Zhang San 张三">
+      <label>地址 Address</label>
+      <textarea id="fromAddr" placeholder="123 Main St&#10;North Vancouver, BC V7L 1A1"></textarea>
+      <div class="row">
+        <div>
+          <label>Email</label>
+          <input id="fromEmail" type="email" placeholder="you@email.com">
+        </div>
+        <div>
+          <label>电话 Phone</label>
+          <input id="fromPhone" type="text" placeholder="(604) 123-4567">
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">CLIENT INFO / 客户信息</div>
+      <label>客户/公司 Client / Company</label>
+      <input id="toName" type="text" placeholder="ABC Company Ltd.">
+      <label>地址 Address</label>
+      <textarea id="toAddr" placeholder="456 Business Ave&#10;Vancouver, BC V6B 2K9"></textarea>
+      <label>联系邮箱 Contact Email</label>
+      <input id="toEmail" type="email" placeholder="client@email.com">
+    </div>
+
+    <div class="section">
+      <div class="section-title">INVOICE DETAILS / 发票信息</div>
+      <div class="row">
+        <div>
+          <label>编号 Invoice #</label>
+          <input id="invNum" type="text" value="INV-2026-001">
+        </div>
+        <div>
+          <label>开票日期 Issue Date</label>
+          <input id="issueDate" type="date">
+        </div>
+        <div>
+          <label>截止日期 Due Date</label>
+          <input id="dueDate" type="date">
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">WORK ITEMS / 工作明细</div>
+      <div class="line-item-header">
+        <div>描述 Description</div>
+        <div style="text-align:right">工时 Hrs</div>
+        <div style="text-align:right">时薪 Rate</div>
+        <div style="text-align:right">小计 Amount</div>
+        <div></div>
+      </div>
+      <div id="lineItems" class="line-items"></div>
+      <button class="btn-add" onclick="addLineItem()">+ 添加一行 Add Row</button>
+      <div class="hint">提示：描述里可以写 "Apr 3: 4h, Apr 8: 5h..." 记录每次工作</div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">TAX & PAYMENT / 税与付款</div>
+      <div class="row">
+        <div>
+          <label>GST/HST 税率 (%)</label>
+          <input id="taxRate" type="number" value="0" min="0" step="0.01">
+          <div class="hint">BC 小供应商(年收入&lt;$30k)填 0</div>
+        </div>
+        <div>
+          <label>货币 Currency</label>
+          <select id="currency">
+            <option value="CAD">CAD</option>
+            <option value="USD">USD</option>
+            <option value="CNY">CNY</option>
+          </select>
+        </div>
+      </div>
+      <label>付款方式 Payment Method</label>
+      <input id="payMethod" type="text" value="Interac e-Transfer">
+      <label>收款邮箱 Send Payment To</label>
+      <input id="payTo" type="email" placeholder="you@email.com">
+      <label>备注 Notes</label>
+      <textarea id="notes" placeholder="Payment due within 14 days. Thank you! 请于 14 天内付款，谢谢！"></textarea>
+    </div>
+
+    <div class="actions">
+      <button class="btn btn-secondary" onclick="resetForm()">🗑️ 清空重填 Reset</button>
+      <button class="btn btn-primary" onclick="downloadPDF()">📄 下载 PDF Download</button>
+    </div>
+  </div>
+
+  <!-- RIGHT: Preview -->
+  <div class="panel">
+    <h2>👁️ 预览 Preview</h2>
+    <div id="preview"></div>
+  </div>
+
+</div>
+
+<script>
+// ===== State =====
+let items = [];
+
+// ===== Formatting =====
+function fmt(n, cur) {
+  const symbols = { CAD: '$', USD: '$', CNY: '¥' };
+  const s = symbols[cur] || '$';
+  return s + Number(n || 0).toFixed(2);
+}
+function todayISO(offset = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  return d.toISOString().slice(0, 10);
+}
+function fmtDate(iso) {
+  if (!iso) return '';
+  const d = new Date(iso + 'T00:00:00');
+  return d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+}
+function esc(s) {
+  return String(s || '').replace(/[&<>"']/g, c =>
+    ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// ===== Line Items =====
+function addLineItem(desc = '', hrs = '', rate = '') {
+  items.push({ desc, hrs, rate });
+  renderLineItems();
+  render();
+  save();
+}
+function removeLineItem(i) {
+  items.splice(i, 1);
+  renderLineItems();
+  render();
+  save();
+}
+function updateLineItem(i, field, val) {
+  items[i][field] = val;
+  render();
+  save();
+}
+function renderLineItems() {
+  const container = document.getElementById('lineItems');
+  container.innerHTML = items.map((item, i) => `
+    <div class="line-item">
+      <input type="text" value="${esc(item.desc)}" placeholder="Casual work - April 2026"
+        oninput="updateLineItem(${i}, 'desc', this.value)">
+      <input type="number" value="${esc(item.hrs)}" placeholder="0" step="0.25" min="0"
+        oninput="updateLineItem(${i}, 'hrs', this.value)" style="text-align:right">
+      <input type="number" value="${esc(item.rate)}" placeholder="0.00" step="0.01" min="0"
+        oninput="updateLineItem(${i}, 'rate', this.value)" style="text-align:right">
+      <input type="text" value="${fmt((item.hrs||0)*(item.rate||0), getCurrency())}"
+        readonly style="text-align:right; background:#f6f8fb">
+      <button class="del" onclick="removeLineItem(${i})" title="删除">✕</button>
+    </div>
+  `).join('');
+}
+
+function getCurrency() { return document.getElementById('currency').value; }
+
+// ===== Render Preview =====
+function render() {
+  const cur = getCurrency();
+  const fromName = document.getElementById('fromName').value || '[Your Name 你的姓名]';
+  const fromAddr = document.getElementById('fromAddr').value || '[Your Address 地址]';
+  const fromEmail = document.getElementById('fromEmail').value;
+  const fromPhone = document.getElementById('fromPhone').value;
+  const toName = document.getElementById('toName').value || '[Client Name 客户名称]';
+  const toAddr = document.getElementById('toAddr').value || '[Client Address 客户地址]';
+  const toEmail = document.getElementById('toEmail').value;
+  const invNum = document.getElementById('invNum').value || 'INV-001';
+  const issueDate = document.getElementById('issueDate').value;
+  const dueDate = document.getElementById('dueDate').value;
+  const taxRate = parseFloat(document.getElementById('taxRate').value) || 0;
+  const payMethod = document.getElementById('payMethod').value || 'Interac e-Transfer';
+  const payTo = document.getElementById('payTo').value || fromEmail || '[email]';
+  const notes = document.getElementById('notes').value || 'Payment due within 14 days. Thank you! 请于 14 天内付款，谢谢！';
+
+  let subtotal = 0;
+  const rows = items.map(it => {
+    const amt = (parseFloat(it.hrs)||0) * (parseFloat(it.rate)||0);
+    subtotal += amt;
+    return `<tr>
+      <td>${esc(it.desc || '—')}</td>
+      <td class="num">${(parseFloat(it.hrs)||0).toFixed(2)}</td>
+      <td class="num">${fmt(it.rate, cur)}</td>
+      <td class="num">${fmt(amt, cur)}</td>
+    </tr>`;
+  }).join('');
+  const tax = subtotal * taxRate / 100;
+  const total = subtotal + tax;
+
+  document.getElementById('preview').innerHTML = `
+    <div class="inv-header">
+      <div>
+        <h1>INVOICE</h1>
+        <div class="sub">发票 / 账单</div>
+      </div>
+      <div class="inv-meta">
+        <div class="mrow"><span class="mlabel">Invoice No.:</span> <span class="mval">${esc(invNum)}</span></div>
+        <div class="mrow"><span class="mlabel">Issue Date:</span> <span class="mval">${esc(fmtDate(issueDate))}</span></div>
+        <div class="mrow"><span class="mlabel">Due Date:</span> <span class="mval">${esc(fmtDate(dueDate))}</span></div>
+      </div>
+    </div>
+    <div class="inv-parties">
+      <div class="inv-party">
+        <div class="ptitle">FROM / 开票方</div>
+        <div class="pname">${esc(fromName)}</div>
+        <div class="pline">${esc(fromAddr)}</div>
+        ${fromEmail ? `<div class="pline">Email: ${esc(fromEmail)}</div>` : ''}
+        ${fromPhone ? `<div class="pline">Phone: ${esc(fromPhone)}</div>` : ''}
+      </div>
+      <div class="inv-party">
+        <div class="ptitle">BILL TO / 收票方</div>
+        <div class="pname">${esc(toName)}</div>
+        <div class="pline">${esc(toAddr)}</div>
+        ${toEmail ? `<div class="pline">Email: ${esc(toEmail)}</div>` : ''}
+      </div>
+    </div>
+    <table class="inv-items">
+      <thead><tr>
+        <th style="width:50%">Description <span class="cn">工作内容</span></th>
+        <th class="num" style="width:13%">Hours <span class="cn">工时</span></th>
+        <th class="num" style="width:17%">Rate <span class="cn">时薪</span></th>
+        <th class="num" style="width:20%">Amount <span class="cn">小计</span></th>
+      </tr></thead>
+      <tbody>${rows || '<tr><td colspan="4" style="text-align:center;color:#999;padding:20px">No items yet 暂无明细</td></tr>'}</tbody>
+    </table>
+    <div class="inv-totals">
+      <div class="trow subtotal"><span>Subtotal <span class="tcn">小计</span></span><span>${fmt(subtotal, cur)}</span></div>
+      <div class="trow"><span>GST/HST (${taxRate}%) <span class="tcn">税</span></span><span>${fmt(tax, cur)}</span></div>
+      <div class="trow total"><span>TOTAL DUE <span class="tcn">应付总额</span></span><span>${cur} ${fmt(total, cur)}</span></div>
+    </div>
+    <div class="inv-payment">
+      <div class="ptitle">Payment Information / 付款信息</div>
+      <div class="prow"><span class="plab">Method 付款方式:</span> ${esc(payMethod)}</div>
+      <div class="prow"><span class="plab">Send to 收款邮箱:</span> ${esc(payTo)}</div>
+    </div>
+    <div class="inv-notes">
+      <div class="ptitle">Notes / 备注</div>
+      <div>${esc(notes)}</div>
+    </div>
+    <div class="inv-footer">Thank you! / 谢谢！</div>
+  `;
+
+  // Update line item amount displays
+  renderLineItems.amountSync && renderLineItems.amountSync();
+  document.querySelectorAll('.line-item').forEach((row, i) => {
+    const amt = (parseFloat(items[i]?.hrs)||0) * (parseFloat(items[i]?.rate)||0);
+    const amtInput = row.children[3];
+    if (amtInput) amtInput.value = fmt(amt, cur);
+  });
+}
+
+// ===== Save / Load (localStorage) =====
+const FIELDS = ['fromName','fromAddr','fromEmail','fromPhone','toName','toAddr','toEmail',
+                'invNum','issueDate','dueDate','taxRate','currency','payMethod','payTo','notes'];
+let saveTimer;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try {
+      const data = {};
+      FIELDS.forEach(f => { data[f] = document.getElementById(f).value; });
+      data.items = items;
+      localStorage.setItem('invoiceData', JSON.stringify(data));
+      const ind = document.getElementById('savedIndicator');
+      ind.textContent = '✓ 已保存';
+      setTimeout(() => { ind.textContent = ''; }, 1500);
+    } catch(e) { console.warn('Save failed', e); }
+  }, 300);
+}
+function load() {
+  try {
+    const raw = localStorage.getItem('invoiceData');
+    if (!raw) return false;
+    const data = JSON.parse(raw);
+    FIELDS.forEach(f => {
+      if (data[f] !== undefined) document.getElementById(f).value = data[f];
+    });
+    if (Array.isArray(data.items)) items = data.items;
+    return true;
+  } catch(e) { return false; }
+}
+function resetForm() {
+  if (!confirm('确定要清空所有内容吗？Clear all?')) return;
+  localStorage.removeItem('invoiceData');
+  location.reload();
+}
+
+// ===== PDF Generation =====
+async function downloadPDF() {
+  const btn = event.target;
+  const origText = btn.textContent;
+  btn.textContent = '⏳ 生成中...';
+  btn.disabled = true;
+  try {
+    const el = document.getElementById('preview');
+    const canvas = await html2canvas(el, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
+    const imgData = canvas.toDataURL('image/png');
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' });
+    const pageW = pdf.internal.pageSize.getWidth();
+    const pageH = pdf.internal.pageSize.getHeight();
+    const margin = 10;
+    const imgW = pageW - margin * 2;
+    const imgH = canvas.height * imgW / canvas.width;
+
+    if (imgH <= pageH - margin * 2) {
+      pdf.addImage(imgData, 'PNG', margin, margin, imgW, imgH);
+    } else {
+      // Multi-page: slice the canvas
+      let position = 0;
+      const pageContentH = pageH - margin * 2;
+      const pxPerMm = canvas.width / imgW;
+      const pageContentPx = pageContentH * pxPerMm;
+      while (position < canvas.height) {
+        const sliceH = Math.min(pageContentPx, canvas.height - position);
+        const sliceCanvas = document.createElement('canvas');
+        sliceCanvas.width = canvas.width;
+        sliceCanvas.height = sliceH;
+        const ctx = sliceCanvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, sliceCanvas.width, sliceCanvas.height);
+        ctx.drawImage(canvas, 0, position, canvas.width, sliceH, 0, 0, canvas.width, sliceH);
+        const sliceData = sliceCanvas.toDataURL('image/png');
+        const sliceHmm = sliceH / pxPerMm;
+        if (position > 0) pdf.addPage();
+        pdf.addImage(sliceData, 'PNG', margin, margin, imgW, sliceHmm);
+        position += sliceH;
+      }
+    }
+
+    const invNum = document.getElementById('invNum').value || 'Invoice';
+    pdf.save(`${invNum}.pdf`);
+  } catch(e) {
+    alert('生成 PDF 失败：' + e.message);
+    console.error(e);
+  } finally {
+    btn.textContent = origText;
+    btn.disabled = false;
+  }
+}
+
+// ===== Init =====
+function init() {
+  const loaded = load();
+  if (!loaded) {
+    document.getElementById('issueDate').value = todayISO();
+    document.getElementById('dueDate').value = todayISO(14);
+    addLineItem('Casual work - ' + new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }), '', '');
+  } else {
+    renderLineItems();
+  }
+  // Hook up all inputs
+  FIELDS.forEach(f => {
+    const el = document.getElementById(f);
+    el.addEventListener('input', () => { render(); save(); });
+    el.addEventListener('change', () => { render(); save(); });
+  });
+  render();
+}
+init();
+</script>
+</body>
+</html>
